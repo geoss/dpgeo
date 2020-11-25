@@ -8,7 +8,8 @@ def gethashcount(alistofgeohashes):
 def getmergedhashsum(ahashstring, dictofhashcounts):
     res = dict(filter(lambda item: ahashstring in item[0], dictofhashcounts.items()))
     newtot = sum(res.values())
-    return newtot
+    hashestoremove = res.keys()
+    return newtot, hashestoremove
 
 def gettoosmallhashes(dictofhashcounts, size :int):
     toosmallhashes = dict(filter(lambda item: item[1] < size, dictofhashcounts.items()))
