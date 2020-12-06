@@ -134,18 +134,18 @@ def adjacent(geohash, direction):
     return parent + __base32[index]
 
 
-def neighbours(geohash, rookorqueen = "rook"):
+def neighbors(geohash, rookorqueen = "rook"):
     """
     Returns all 8 adjacent cells to specified geohash::
         | nw | n | ne |
         |  w | * | e  |
         | sw | s | se |
-    :param geohash: string, geohash neighbours are required of
-    :returns: neighbours as dict of geohashes with properties n,ne,e,se,s,sw,w,nw
-    >>> neighbours = geohash.neighbours('gcpuyph')
-    >>> neighbours
+    :param geohash: string, geohash neighbors are required of
+    :returns: neighbors as dict of geohashes with properties n,ne,e,se,s,sw,w,nw
+    >>> neighbors = geohash.neighbors('gcpuyph')
+    >>> neighbors
     >>> ('gcpuypk', 'gcpuypm', 'gcpuypj', 'gcpuynv', 'gcpuynu', 'gcpuyng', 'gcpuyp5', 'gcpuyp7')
-    >>> neighbours.ne
+    >>> neighbors.ne
     >>> gcpuypm
     """
     n = adjacent(geohash, 'n')
@@ -159,4 +159,51 @@ def neighbours(geohash, rookorqueen = "rook"):
     if rookorqueen == "rook":
         return {'n':n, 'e':e, 's':s, 'w':w}
     if rookorqueen == "queen":
-        return {'n':n, 'ne':ne, 'e':e, 'se':se, 's':s, 'w':w, 'sw':sw, 'nw':nw}
+        return {'n':n, 'ne':ne, 'e':e, 'se':se, 's':s, 'sw':sw,  'w':w,  'nw':nw}
+
+def getxyindneighs(ohash, x, y):
+    '''
+
+    :param ohash: origin point
+    :param x: number fo hashes east(+) or west(-)
+    :param y: number of hashes north(+) or south(-)
+    :return: a geohash x, y hashes away from origin
+    '''
+    focalhash = ohash
+    if x == 0:
+        if y == 0:
+            return focalhash
+        if y > 0: #north
+            for i in range(abs(y)):
+                focalhash = adjacent(focalhash, "n")
+            return focalhash
+        if y < 0: #south
+            for i in range(abs(y)):
+                focalhash = adjacent(focalhash, "s")
+            return focalhash
+    if x > 0: #east
+        for i in range(abs(x)):
+            focalhash = adjacent(focalhash, "e")
+        if y == 0:
+            return focalhash
+        if y > 0:  # north
+            for i in range(abs(y)):
+                focalhash = adjacent(focalhash, "n")
+            return focalhash
+        if y < 0: #south
+            for i in range(abs(y)):
+                focalhash = adjacent(focalhash, "s")
+            return focalhash
+    if x < 0:  # west
+        for i in range(abs(x)):
+            focalhash = adjacent(focalhash, "w")
+        if y == 0:
+            return focalhash
+        if y > 0:  # north
+            for i in range(abs(y)):
+                focalhash = adjacent(focalhash, "n")
+            return focalhash
+        if y < 0:  # south
+            for i in range(abs(y)):
+                focalhash = adjacent(focalhash, "s")
+            return focalhash
