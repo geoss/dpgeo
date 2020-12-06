@@ -71,75 +71,20 @@ def isintoosmallhashes(ahash, toosmallhashes):
     '''
     return ahash in toosmallhashes
 
-
-def mergeneighbor(ahash, sizethreshold :int, hashcount :dict, toosmallhashes :list):
+def aggregatebyhashprecision(size, hashcount):
     '''
-    iterate over neighbors and aggregates.
-    recursion not working.
-    if able to assemble neighbors to achieve threshold return mergelit and True
-    else return mergelist and false
-    updates too small hashes
-    :param ahash:
-    :param hashcount
-    :param sizethreshold:
+    grows too small hashes by dropping precision
+    :param size:
+    :param hashcount:
     :return:
     '''
-    toosmallremovelist = []
-    hashcountremovelist = []
-    mergecandidates = getpopulatedneighbors(ahash, hashcount)
-    toosmallhashesmergelist = []
-    try:
-        mergedsize = hashcount[ahash]
-    except:
-        mergedsize = 0
-    sortedcandidates = dict(sorted(mergecandidates.items(), key=lambda x: x[1], reverse=True))
-    mergedhashes = [ahash]
-    if ahash in toosmallhashes:
-        toosmallremovelist.append(ahash)
-    for k, v in sortedcandidates.items():
-        mergedhashes.append(k)
-        mergedsize = v + mergedsize
-        #removed merged records from hashcount, too smallhashes
-        #hashcount.pop(k)
-        hashcountremovelist.append(k)
-        if ahash in toosmallhashes:
-            #toosmallhashes.remove(k)
-            toosmallremovelist.append(k)
-        if mergedsize > sizethreshold:
-            #hashcount.pop(ahash)
-            hashcountremovelist.append(ahash)
-            for i in mergedhashes:
-                hashcountremovelist.append(i)
-            return {'hashes': mergedhashes, 'size': mergedsize}, True, toosmallremovelist, hashcountremovelist, toosmallhashesmergelist
-    #add in diagionals
-    mergecandidates = getpopulatedneighbors(ahash, hashcount, cornersonly=True)
-    sortedcandidates = dict(sorted(mergecandidates.items(), key=lambda x: x[1], reverse=True))
-    for k, v in sortedcandidates.items():
-        mergedhashes.append(k)
-        mergedsize = v + mergedsize
-        #removed merged records from hashcount, too smallhashes
-        #hashcount.pop(k)
-        hashcountremovelist.append(k)
-        if ahash in toosmallhashes:
-            #toosmallhashes.remove(k)
-            toosmallremovelist.append(k)
-        if mergedsize > sizethreshold:
-            #hashcount.pop(ahash)
-            hashcountremovelist.append(ahash)
-            return {'hashes': mergedhashes, 'size': mergedsize}, True, toosmallremovelist, hashcountremovelist, toosmallhashesmergelist
-    #add in all unpopulated neighbors
-    allneighbors = geohash.neighbors(ahash, "queen")
-    mergedhashes = list(set(mergedhashes) | set(allneighbors.values()))
-    #Tail recrusiuon is breaking in python hiting recursion limit
-    #for aneigh in mergedhashes:
-    #    mergeneighbor(aneigh, sizethreshold, hashcount, toosmallhashes)
-    #print("this is bad, don't want to see this")
-    if isintoosmallhashes(ahash, toosmallhashes):
-        #toosmallhashes.remove(ahash)
-        toosmallremovelist.append(ahash)
-    hashcountremovelist.append(ahash)
-    #hashcount.pop(ahash)
-    toosmallhashesmergelist.append({'hashes': mergedhashes, 'size': mergedsize})
-    toosmallremovelist = list(set(toosmallremovelist))
-    hashcountremovelist = list(set(hashcountremovelist))
-    return None, False, toosmallremovelist, hashcountremovelist, toosmallhashesmergelist
+    hashindexer = -1
+    while checkhashcount(hashcount, size):
+        toosmallhashes = gettoosmallhashes(hashcount, size)
+        biggerhashes = list(getbiggerhashes(toosmallhashes))
+        mergedhashsum = [getmergedhashsum(abiggerhash, hashcount) for abiggerhash in biggerhashes]
+        bignewhashdict = dict(zip(biggerhashes, mergedhashsum))
+        deletesubhashes(biggerhashes, hashcount)
+        hashcount.update(bignewhashdict)
+        hashindexer = hashindexer - 1
+    return hashcount
