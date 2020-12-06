@@ -70,5 +70,8 @@ while len(aggregate.gettoosmallhashes(hashcount, size)) > 0:
     checkval = sum(mergedareasexport.values()) + sum(hashcount.values())
 
 exampleoutputfile = dict(hashcount, **mergedareasexport)
-with open('exampleoutputfile.txt', 'w') as f:
-    print(exampleoutputfile, file=f)
+fout = "exampleoutputfile.txt"
+fo = open(fout, "w")
+for k, v in exampleoutputfile.items():
+    fo.write(str(k) + ' >>> '+ str(v) + '\n\n')
+fo.close()
