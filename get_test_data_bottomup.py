@@ -4,7 +4,7 @@ import aggregate
 import make_fake_data as mf
 
 #import random
-#random.seed(1234)
+#random.seed(1111)
 
 
 n = 100000
@@ -26,13 +26,14 @@ mergedareaslookup = {}
 mergedareasexport = {}
 checkval = sum(hashcount.values())
 maxhashcatcher = []
+troublehash = None
 maxhashaggregation = 1000
 while len(aggregate.gettoosmallhashes(hashcount, size)) > 0:
-    hashcountcollector = {}
-    origingeohash = aggregate.gettoosmallhashes(hashcount, size)[0]
+
+    origingeohash = pd.Series(hashcount).sort_values().index[0] # get smallest hash
     mergelist = [origingeohash]
     mergedsize = hashcount[origingeohash]
-    hashcountcollector.update({origingeohash:hashcount[origingeohash]})
+    hashcountcollector = {origingeohash:hashcount[origingeohash]}
     hashcount.pop(origingeohash)
     #focalhash = str(origingeohash)  # xxxx what is this line for?
     nsize = 0
@@ -59,6 +60,7 @@ while len(aggregate.gettoosmallhashes(hashcount, size)) > 0:
             # if a geohash origin has failed too many times, bump up the threshold
             if maxhashcatcher.count(origingeohash) > 30:
                 maxhashaggregation += 500
+                troublehash = origingeohash
             break
 
         #update indices for spiral search
@@ -97,6 +99,10 @@ while len(aggregate.gettoosmallhashes(hashcount, size)) > 0:
     if lowerthanmaxhash:
         mergedareasexport.update({repr(mergelist): mergedsize})
         checkval = sum(mergedareasexport.values()) + sum(hashcount.values())
+        if troublehash in mergelist:
+            maxhashaggregation = 1000
+            troublehash = None
+
 
 allhashes = list(hashcount.keys()) + [ghash for key in mergedareasexport.keys() for ghash in eval(key)]
 exampleoutputfile = dict(hashcount, **mergedareasexport)
@@ -119,3 +125,19 @@ fo = open(fout, "w")
 for k, v in exampleoutputfile.items():
     fo.write(str(k) + ' >>> '+ str(v) + '\n\n')
 fo.close()
+
+
+### PLOT ###
+#import numpy as np
+#import geohash_polygon as gp
+#import geopandas as gpd
+#import matplotlib.pyplot as plt
+#
+#allareas = [[value, gp.geohashes_to_polygon(eval(key))] for key,value in mergedareasexport.items()]
+#allareas += [[value, gp.geohashes_to_polygon([key])] for key,value in hashcount.items()]
+#allareas = gpd.GeoDataFrame(allareas, columns=['size','geometry'], geometry='geometry')
+#allareas['id'] = allareas.index
+#allareas['id'] = np.random.permutation(allareas.id.values)
+#msa = allareas.plot(column='id', figsize=(100,100), cmap='tab20c', edgecolor='black')
+#allareas.apply(lambda x: msa.annotate(text=x['size'], xy=x.geometry.centroid.coords[0], ha='center'), axis=1)
+#plt.savefig('msa_bottomup.jpg')
