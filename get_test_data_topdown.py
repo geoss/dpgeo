@@ -3,9 +3,12 @@ import aggregate
 import make_fake_data as mf
 import pandas as pd
 
+#import random
+#random.seed(1111)
+
 
 n = 100000
-locations = mf.syntheticLocations(n, dist='mixed', scale=0.1)
+locations = mf.syntheticLocations(n, dist='mixed', scale=0.01)
 locations = pd.DataFrame(locations, columns=['lat','lon'])
 
 size = 100

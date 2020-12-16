@@ -4,7 +4,7 @@ import aggregate
 import make_fake_data as mf
 
 #import random
-#random.seed(1234)
+#random.seed(1111)
 
 
 n = 100000
@@ -26,13 +26,14 @@ mergedareaslookup = {}
 mergedareasexport = {}
 checkval = sum(hashcount.values())
 maxhashcatcher = []
+troublehash = None
 maxhashaggregation = 1000
 while len(aggregate.gettoosmallhashes(hashcount, size)) > 0:
-    hashcountcollector = {}
-    origingeohash = aggregate.gettoosmallhashes(hashcount, size)[0]
+
+    origingeohash = pd.Series(hashcount).sort_values().index[0] # get smallest hash
     mergelist = [origingeohash]
     mergedsize = hashcount[origingeohash]
-    hashcountcollector.update({origingeohash:hashcount[origingeohash]})
+    hashcountcollector = {origingeohash:hashcount[origingeohash]}
     hashcount.pop(origingeohash)
     #focalhash = str(origingeohash)  # xxxx what is this line for?
     nsize = 0
@@ -59,6 +60,7 @@ while len(aggregate.gettoosmallhashes(hashcount, size)) > 0:
             # if a geohash origin has failed too many times, bump up the threshold
             if maxhashcatcher.count(origingeohash) > 30:
                 maxhashaggregation += 500
+                troublehash = origingeohash
             break
 
         #update indices for spiral search
@@ -97,6 +99,10 @@ while len(aggregate.gettoosmallhashes(hashcount, size)) > 0:
     if lowerthanmaxhash:
         mergedareasexport.update({repr(mergelist): mergedsize})
         checkval = sum(mergedareasexport.values()) + sum(hashcount.values())
+        if troublehash in mergelist:
+            maxhashaggregation = 1000
+            troublehash = None
+
 
 allhashes = list(hashcount.keys()) + [ghash for key in mergedareasexport.keys() for ghash in eval(key)]
 exampleoutputfile = dict(hashcount, **mergedareasexport)
