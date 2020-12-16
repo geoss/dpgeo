@@ -25,7 +25,7 @@ print(f'number of too small hashes: {len(aggregate.gettoosmallhashes(hashcount, 
 mergedareaslookup = {}
 mergedareasexport = {}
 checkval = sum(hashcount.values())
-maxhashcatcher = None
+maxhashcatcher = []
 maxhashaggregation = 1000
 while len(aggregate.gettoosmallhashes(hashcount, size)) > 0:
     hashcountcollector = {}
@@ -55,9 +55,10 @@ while len(aggregate.gettoosmallhashes(hashcount, size)) > 0:
             lowerthanmaxhash = False
             #sometimes there truly is a spatial outlier; bump up the threshold in this case
             #note: this only handles the case of one spatial outlier (could go into endless loop if more than 1)
-            if maxhashcatcher == origingeohash:
+            maxhashcatcher.append(origingeohash)
+            # if a geohash origin has failed too many times, bump up the threshold
+            if maxhashcatcher.count(origingeohash) > 30:
                 maxhashaggregation += 500
-            maxhashcatcher = origingeohash
             break
 
         #update indices for spiral search
