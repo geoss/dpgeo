@@ -125,3 +125,19 @@ fo = open(fout, "w")
 for k, v in exampleoutputfile.items():
     fo.write(str(k) + ' >>> '+ str(v) + '\n\n')
 fo.close()
+
+
+### PLOT ###
+#import numpy as np
+#import geohash_polygon as gp
+#import geopandas as gpd
+#import matplotlib.pyplot as plt
+#
+#allareas = [[value, gp.geohashes_to_polygon(eval(key))] for key,value in mergedareasexport.items()]
+#allareas += [[value, gp.geohashes_to_polygon([key])] for key,value in hashcount.items()]
+#allareas = gpd.GeoDataFrame(allareas, columns=['size','geometry'], geometry='geometry')
+#allareas['id'] = allareas.index
+#allareas['id'] = np.random.permutation(allareas.id.values)
+#msa = allareas.plot(column='id', figsize=(100,100), cmap='tab20c', edgecolor='black')
+#allareas.apply(lambda x: msa.annotate(text=x['size'], xy=x.geometry.centroid.coords[0], ha='center'), axis=1)
+#plt.savefig('msa_bottomup.jpg')
