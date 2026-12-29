@@ -7,7 +7,9 @@ def gethashcount(alistofgeohashes):
     return hashcount
 
 def getmergedhashsum(ahashstring, dictofhashcounts):
-    res = dict(filter(lambda item: ahashstring in item[0], dictofhashcounts.items()))
+    # prefix match: a substring match would also count unrelated hashes that
+    # merely contain ahashstring somewhere inside them
+    res = dict(filter(lambda item: item[0].startswith(ahashstring), dictofhashcounts.items()))
     newtot = sum(res.values())
     return newtot
 
@@ -28,7 +30,7 @@ def checkhashcount(hashcount, size):
 
 def deletesubhashes(biggerhashlist, originalhashlist):
     for abighash in biggerhashlist:
-        dellist = list(k for k, v in originalhashlist.items() if abighash in k)
+        dellist = list(k for k, v in originalhashlist.items() if k.startswith(abighash))
         for i in dellist:
             originalhashlist.pop(i)
 
