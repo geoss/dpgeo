@@ -60,10 +60,11 @@ def _color(value, breaks):
     return RAMP[int(np.searchsorted(breaks, value))]
 
 
-def density_maps(panels, regions, path, width=380, title=None, note=None):
+def density_maps(panels, regions, path=None, width=380, title=None, note=None):
     """Side-by-side choropleths of events per square km.
 
     :param panels: list of (panel title, areas DataFrame, counts array)
+    :param path: file to write; the SVG text is returned either way
     """
     bounds = (min(r.south for r in regions), max(r.north for r in regions),
               min(r.west for r in regions), max(r.east for r in regions))
@@ -131,11 +132,14 @@ def density_maps(panels, regions, path, width=380, title=None, note=None):
     if note:
         out.append(_text(left, H - 8, note, 11, TEXT2))
     out.append("</svg>")
-    with open(path, 'w') as f:
-        f.write('\n'.join(out))
+    svg = '\n'.join(out)
+    if path:
+        with open(path, 'w') as f:
+            f.write(svg)
+    return svg
 
 
-def line_panels(panels, path, width=330, height=230, title=None, note=None):
+def line_panels(panels, path=None, width=330, height=230, title=None, note=None):
     """Small multiples of lines on a log-x axis, one y-scale per panel.
 
     :param panels: list of dict(title, ylabel, x, series=[(name, y values)],
@@ -191,8 +195,11 @@ def line_panels(panels, path, width=330, height=230, title=None, note=None):
     if note:
         out.append(_text(12, H - 8, note, 11, TEXT2))
     out.append("</svg>")
-    with open(path, 'w') as f:
-        f.write('\n'.join(out))
+    svg = '\n'.join(out)
+    if path:
+        with open(path, 'w') as f:
+            f.write(svg)
+    return svg
 
 
 def _nice_ticks(ymax, n=5):
@@ -200,3 +207,17 @@ def _nice_ticks(ymax, n=5):
     mag = 10 ** math.floor(math.log10(raw))
     step = min((m * mag for m in (1, 2, 2.5, 5, 10) if m * mag >= raw))
     return [i * step for i in range(int(math.ceil(ymax / step)) + 1)]
+
+
+class SVGFigure:
+    """Shows an SVG in Jupyter. Pass SVG text, or a path to an .svg file."""
+
+    def __init__(self, svg_or_path):
+        if svg_or_path.lstrip().startswith('<svg'):
+            self.svg = svg_or_path
+        else:
+            with open(svg_or_path) as f:
+                self.svg = f.read()
+
+    def _repr_svg_(self):
+        return self.svg

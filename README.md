@@ -22,10 +22,15 @@ inside irregular regions such as counties, so one release gives a county
 total and a breakdown inside each county at the finest resolution the data
 supports, and the breakdown always adds up to the county.
 
+**For a guided tour, open [demo.ipynb](demo.ipynb).** It walks through the
+method one step at a time on synthetic data, with outputs saved, so it reads
+on GitHub without running anything.
+
 ## Contents
 
 | Path | What it is |
 |---|---|
+| `demo.ipynb` | Step-by-step walk-through of the method |
 | `dpgeo/` | The differentially private method (numpy and pandas only) |
 | `experiments/run_demo.py` | Runs the method on synthetic data and makes the figures |
 | `docs/results.md`, `docs/figures/` | Results of that run |
