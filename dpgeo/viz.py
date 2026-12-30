@@ -18,6 +18,7 @@ SERIES = ['#257de0', '#f47230', '#00b894']
 RAMP = ['#cce3fd', '#9dc8f7', '#6aabf1', '#338ced', '#2370cd', '#1757ac', '#0e3d7e']
 EMPTY = '#f2f2f2'
 FONT = "font-family='Helvetica, Arial, sans-serif'"
+_FIGURE_COUNT = 0
 
 
 def _esc(s):
@@ -60,11 +61,14 @@ def _color(value, breaks):
     return RAMP[int(np.searchsorted(breaks, value))]
 
 
-def density_maps(panels, regions, path=None, width=380, title=None, note=None):
+def density_maps(panels, regions, path=None, width=380, title=None, note=None,
+                 per_area_km2=1.0, legend_label='Events per square km', border_width=1.0):
     """Side-by-side choropleths of events per square km.
 
     :param panels: list of (panel title, areas DataFrame, counts array)
     :param path: file to write; the SVG text is returned either way
+    :param per_area_km2: densities are per this many square km (for example
+        1000 for sparse data)
     """
     bounds = (min(r.south for r in regions), max(r.north for r in regions),
               min(r.west for r in regions), max(r.east for r in regions))
@@ -78,15 +82,20 @@ def density_maps(panels, regions, path=None, width=380, title=None, note=None):
     for _, areas, counts in panels:
         for cells, c in zip(areas['cells'], counts):
             a = sum(cell_area_km2(h) for h in cells)
-            all_dens.append(c / a if a else 0)
+            all_dens.append(per_area_km2 * c / a if a else 0)
     breaks = _bins(all_dens)
 
     out = [f"<svg xmlns='http://www.w3.org/2000/svg' width='{W:.0f}' height='{H:.0f}' "
            f"viewBox='0 0 {W:.0f} {H:.0f}'>",
            f"<rect width='100%' height='100%' fill='{SURFACE}'/>", "<defs>"]
+    # ids must be unique per figure: a notebook page can hold several maps
+    global _FIGURE_COUNT
+    _FIGURE_COUNT += 1
+    cid = f"m{_FIGURE_COUNT}-"
     for r in regions:
-        pts = ' '.join(f"{x:.1f},{y:.1f}" for x, y in (pr.xy(*v) for ring in r.rings for v in ring))
-        out.append(f"<clipPath id='clip-{r.id}'><polygon points='{pts}'/></clipPath>")
+        polys = ''.join("<polygon points='" + ' '.join(f"{x:.1f},{y:.1f}" for x, y in
+                        (pr.xy(*v) for v in ring)) + "'/>" for ring in r.rings)
+        out.append(f"<clipPath id='{cid}{r.id}'>{polys}</clipPath>")
     out.append("</defs>")
     if title:
         out.append(_text(left, 24, title, 15, weight='bold'))
@@ -95,11 +104,11 @@ def density_maps(panels, regions, path=None, width=380, title=None, note=None):
         out.append(_text(ox, top - 10, ptitle, 13, TEXT, weight='bold'))
         out.append(f"<g transform='translate({ox:.1f},{top})'>")
         for rid in areas['region'].unique():
-            out.append(f"<g clip-path='url(#clip-{rid})'>")
+            out.append(f"<g clip-path='url(#{cid}{rid})'>")
             sub = areas['region'] == rid
             for cells, c in zip(areas.loc[sub, 'cells'], np.asarray(counts)[sub.values]):
                 a = sum(cell_area_km2(h) for h in cells)
-                col = _color(c / a if a else 0, breaks)
+                col = _color(per_area_km2 * c / a if a else 0, breaks)
                 for h in cells:
                     s, n, w, e = gh.bbox(h)
                     x0, y0 = pr.xy(w, n)
@@ -111,12 +120,12 @@ def density_maps(panels, regions, path=None, width=380, title=None, note=None):
             for ring in r.rings:
                 pts = ' '.join(f"{x:.1f},{y:.1f}" for x, y in (pr.xy(*v) for v in ring))
                 out.append(f"<polygon points='{pts}' fill='none' stroke='{BORDER}' "
-                           f"stroke-width='1'/>")
+                           f"stroke-width='{border_width}'/>")
         out.append("</g>")
 
     # legend
     ly = top + pr.height + 18
-    out.append(_text(left, ly, 'Events per square km', 12, TEXT2))
+    out.append(_text(left, ly, legend_label, 12, TEXT2))
     sw = 44
     swatches = [EMPTY] + RAMP
     for i, col in enumerate(swatches):
@@ -127,7 +136,7 @@ def density_maps(panels, regions, path=None, width=380, title=None, note=None):
     out.append(_text(left + sw / 2, ly + 34, '0', 10, TEXT2, anchor='middle'))
     for j, b in enumerate(breaks):
         x = left + (j + 2) * (sw + 2) - 1
-        lab = f"{b:,.0f}" if b >= 10 else f"{b:.1f}"
+        lab = f"{b:,.0f}" if b >= 10 else f"{b:.2g}"
         out.append(_text(x, ly + 34, lab, 10, TEXT2, anchor='middle'))
     if note:
         out.append(_text(left, H - 8, note, 11, TEXT2))

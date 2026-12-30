@@ -23,15 +23,18 @@ total and a breakdown inside each county at the finest resolution the data
 supports, and the breakdown always adds up to the county.
 
 **For a guided tour, open [demo.ipynb](demo.ipynb).** It walks through the
-method one step at a time on synthetic data, with outputs saved, so it reads
-on GitHub without running anything.
+method one step at a time on about 65,000 real UFO sighting reports packed
+into US counties, with outputs saved, so it reads on GitHub without running
+anything.
 
 ## Contents
 
 | Path | What it is |
 |---|---|
-| `demo.ipynb` | Step-by-step walk-through of the method |
-| `dpgeo/` | The differentially private method (numpy and pandas only) |
+| `demo.ipynb` | Step-by-step walk-through on real data |
+| `dpgeo/` | The differentially private method (numpy, pandas and OpenDP) |
+| `dpgeo/datasets.py` | Downloads the demo's real data: UFO sightings and US counties |
+| `requirements.txt` | `pip install -r requirements.txt` |
 | `experiments/run_demo.py` | Runs the method on synthetic data and makes the figures |
 | `docs/results.md`, `docs/figures/` | Results of that run |
 | `tests/` | Tests (`python3 -m pytest tests`) |
@@ -41,10 +44,12 @@ on GitHub without running anything.
 
 ```python
 from dpgeo import Config, release, load_geojson
-from dpgeo import synthetic
+from dpgeo import synthetic, datasets
 
-counties = synthetic.synthetic_regions()   # or load_geojson('counties.geojson', 'GEOID', 'NAME')
-events = synthetic.synthetic_people()      # DataFrame with lat, lon (and person, optional)
+counties = synthetic.synthetic_regions()   # or load_geojson('counties.geojson', 'GEOID', 'NAME'),
+                                           # or datasets.us_counties() for real US counties
+events = synthetic.synthetic_people()      # DataFrame with lat, lon (and person, optional),
+                                           # or datasets.ufo_sightings() for real reports
 
 result = release(events, counties, Config(epsilon=1.0))
 
@@ -71,7 +76,8 @@ The release is built separately for each county, in six steps.
    again and again, down to `max_precision` at most; sparse cells stay large.
 5. **Add noise to every count.** Every cell at every level, and the county
    itself, gets a noisy count. The noise is discrete Laplace noise, so counts
-   stay whole numbers. Each event sits in exactly one cell per level, which
+   stay whole numbers. All noise, here and in step 4, comes from
+   [OpenDP](https://opendp.org). Each event sits in exactly one cell per level, which
    keeps the amount of noise needed small.
 6. **Clean up, at no privacy cost.** Anything computed only from noisy
    counts is free in differential privacy, so three clean-up steps follow.
@@ -184,10 +190,13 @@ to the number of cells per person, gives the same guarantee.
 | `split_threshold` | 300 | PrivTree's θ: a cell splits when its biased noisy count is above this. |
 | `min_count` | 100 | Released areas below this are merged with a neighbour. |
 | `max_events_per_person` | None | Set it to protect people instead of events. |
-| `seed` | None | Set it for repeatable runs. |
+| `noise` | `'opendp'` | Source of noise: `'opendp'` for real releases, `'numpy'` for runs that repeat by seed. |
+| `seed` | None | Seeds the per-person sampling, and the noise when `noise='numpy'`. |
 
 ## Results on synthetic data
 
+This section uses synthetic data, where people and their events are known,
+so it can also test the per-person cap. The notebook shows real data.
 `experiments/run_demo.py` builds 12 irregular counties over an area the size
 of the Colorado Front Range, and about 180,000 events from 60,000 synthetic
 people who live in towns of different sizes, along a corridor and in the
@@ -213,11 +222,16 @@ What the run shows:
 
 ## Limits
 
-- **Noise sampling.** The noise comes from numpy's random generator.
-  Floating-point samplers can leak in ways the math does not cover
-  ([Mironov, 2012](https://www.microsoft.com/en-us/research/wp-content/uploads/2012/10/lsbs.pdf)). For a real
-  release, draw the noise from a vetted library such as
-  [OpenDP](https://opendp.org) and keep the rest of the pipeline.
+- **Noise sampling.** By default all noise comes from
+  [OpenDP](https://opendp.org), whose samplers avoid the floating-point
+  attacks that naive samplers are open to
+  ([Mironov, 2012](https://www.microsoft.com/en-us/research/wp-content/uploads/2012/10/lsbs.pdf)),
+  and the release checks its epsilon against OpenDP's own accounting.
+  OpenDP uses secure randomness, so runs cannot be repeated by seed. For
+  experiments that must repeat exactly, pass `noise='numpy'` with a `seed`;
+  that source is not hardened for a real release. PrivTree's split rule
+  itself is implemented here rather than in OpenDP, which has no PrivTree
+  component, so its proof rests on the paper.
 - **The count budget is split evenly across levels**, including levels with
   few cells. A smarter split would improve accuracy.
 - **Edge cells are clipped boxes.** Densities in the figures divide by the
