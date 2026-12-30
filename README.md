@@ -15,5 +15,221 @@ More detailed documentation coming right now we include three methods:
 3.  **Hash Reverse Percolation**: Start with large hashes and add sub hashes that meet threshold.
 
 *Noise Injection*
-Following the differential privacy methods devloped by the USCB we plan to add methods for injecting Laplacian noise 
-pre/post hashing to further ensure privacy.
+The `dpgeo` package adds differential privacy, described below. The idea is
+that a company holding customer locations could share them with researchers
+in a geographically rich form without exposing any customer. Cells are packed
+inside irregular regions such as counties, so one release gives a county
+total and a breakdown inside each county at the finest resolution the data
+supports, and the breakdown always adds up to the county.
+
+## Contents
+
+| Path | What it is |
+|---|---|
+| `dpgeo/` | The differentially private method (numpy and pandas only) |
+| `experiments/run_demo.py` | Runs the method on synthetic data and makes the figures |
+| `docs/results.md`, `docs/figures/` | Results of that run |
+| `tests/` | Tests (`python3 -m pytest tests`) |
+| `topdown.py`, `aggregate.py`, `get_test_data*.py` | The original, non-private methods |
+
+## Quick start
+
+```python
+from dpgeo import Config, release, load_geojson
+from dpgeo import synthetic
+
+counties = synthetic.synthetic_regions()   # or load_geojson('counties.geojson', 'GEOID', 'NAME')
+events = synthetic.synthetic_people()      # DataFrame with lat, lon (and person, optional)
+
+result = release(events, counties, Config(epsilon=1.0))
+
+result.region_counts()    # one released count per county
+result.areas              # released areas: county, geohash cells, count
+result.nodes_frame()      # every level of every county's tree, for multi-resolution use
+result.privacy_summary()  # what is protected and how the budget was spent
+```
+
+## How the private release works
+
+The release is built separately for each county, in six steps.
+
+1. **Cap each person's events (optional).** To protect people rather than
+   single events, keep at most `max_events_per_person` events per person.
+   See *What to protect* below.
+2. **Assign events to counties.** Each event goes to the county polygon that
+   contains it. County borders are public, so this step reveals nothing.
+3. **Lay down a fixed grid.** The county is covered with geohash cells of
+   length `base_precision`, clipped to the county border. The grid depends
+   only on the county's shape, never on the data.
+4. **Decide privately where to split.** Each cell is split into its 32
+   children, or not, by PrivTree (explained below). Dense cells are split
+   again and again, down to `max_precision` at most; sparse cells stay large.
+5. **Add noise to every count.** Every cell at every level, and the county
+   itself, gets a noisy count. The noise is discrete Laplace noise, so counts
+   stay whole numbers. Each event sits in exactly one cell per level, which
+   keeps the amount of noise needed small.
+6. **Clean up, at no privacy cost.** Anything computed only from noisy
+   counts is free in differential privacy, so three clean-up steps follow.
+   - **Make the counts agree.** Each parent is set equal to the sum of its
+     children by weighted least squares
+     ([Hay et al., 2010](https://arxiv.org/abs/0904.0942)). This also makes
+     the counts more accurate, because every level's noisy count adds
+     information.
+   - **Make them whole and non-negative**, keeping every sum exact, as in the
+     Census Bureau's
+     [TopDown algorithm](https://hdsr.mitpress.mit.edu/pub/7evz361i/release/2).
+   - **Merge small cells.** A cell whose released count is below `min_count`
+     joins the touching cell with the smallest count.
+
+The privacy budget `epsilon` is split in two. A share (`structure_share`,
+25% by default) pays for the split decisions in step 4. The rest pays for
+the counts in step 5, divided evenly across the levels of the tree.
+
+**What the minimum count now means.** In the original methods the minimum
+count was the privacy protection. Here the protection comes from the noise,
+and `min_count` only keeps released areas large enough that their counts are
+reliable. It also sets how fine the map can get: with 180,000 events and a
+minimum of 100, there can be at most 1,800 areas.
+
+## What PrivTree is
+
+The adaptive part of this project, deciding which cells to split, is also
+the part that can leak information. If a cell is split only when it holds
+300 events or more, then whether it was split tells an observer whether it
+held 300 events. Add or remove one person and the map itself can change. So
+the decision to split has to be made with noise, just like the counts.
+
+The obvious fix is to add noise to each cell's count before comparing it
+with the threshold. The trouble is that one event sits in a cell at every
+level of the tree, so it influences every split decision along its path.
+With that fix the privacy cost grows with the depth of the tree, and a deep
+tree needs either a huge budget or so much noise that the splits become
+random.
+
+PrivTree ([Zhang, Xiao and Xie, SIGMOD 2016](https://arxiv.org/abs/1601.03229))
+solves this with one idea: **lower the count a little more at each level
+before testing it.** A cell at depth *d* is tested with
+
+    biased count = max(count − d × δ, θ − δ)
+    split if biased count + Laplace noise > θ
+
+Here θ is the split threshold, δ is a fixed amount set by the method, and the
+Laplace noise has scale λ. Because the bias grows with depth, a deep cell is
+split only if its count is clearly large. The floor at θ − δ stops a cell's
+biased count from sitting far below the threshold, which caps how much any
+single decision can reveal. Together these make the privacy cost along an
+event's path a shrinking series whose total is bounded however deep the tree
+grows. The paper proves that λ = (2β − 1) / (β − 1) × 1/ε and δ = λ × ln β
+give ε-differential privacy for the whole tree, where β is the number of
+children per split (32 for geohashes). `Config.privtree_params()` computes
+these values.
+
+In short, PrivTree lets the tree grow as deep as the data justifies, for a
+fixed privacy cost.
+
+Further reading:
+
+- [The PrivTree paper on arXiv](https://arxiv.org/abs/1601.03229), with full
+  proofs. Section 3 has the main idea.
+- [Microsoft Research's project page on PrivTree](https://www.microsoft.com/en-us/research/?p=356072),
+  a plain-language overview of using it to blur location data.
+- [Hay et al. (2010)](https://arxiv.org/abs/0904.0942), the paper behind the
+  consistency step.
+- [The Census Bureau's TopDown algorithm](https://hdsr.mitpress.mit.edu/pub/7evz361i/release/2)
+  (Abowd et al., 2022), which uses the same pattern: noisy counts on a
+  geographic hierarchy, then consistency.
+
+## What to protect: each event or each person
+
+**Per event (the default).** The release hides whether any single event is
+in the data. This is the simplest to explain and to run, and it needs no
+person ids. Its limit is that a person with many events is protected less:
+someone with 10 events is protected as if the budget were 10 times larger.
+
+**Per person.** Set `max_events_per_person` and include a `person` column.
+Each person's events are capped at that number, chosen at random, before
+anything else happens, and every noise scale is multiplied by the cap. The
+release then hides whether any one person is in the data, at the stated
+epsilon.
+
+**A person whose events fall in several cells.** Each event is counted in its
+own cell, as usual. That person may change several cells by one each, or one
+cell by several. Either way they change the counts at any one level by at
+most the cap in total, and the noise is sized for exactly that. Nothing
+special is needed at the cell level; the cap does the work.
+
+**Choosing the cap.** A small cap means less noise but drops more events,
+and dropped events push counts down. In the synthetic data, where people have
+three events on average, a cap of 3 drops 18% of events and a cap of 6 drops
+under 1%. The demo compares both. Look at how many events per person your
+data has before choosing.
+
+An alternative, not built here, is to count people instead of events: each
+person counts once in each cell where they have events. The same cap, applied
+to the number of cells per person, gives the same guarantee.
+
+## Settings
+
+| Setting | Default | What it does |
+|---|---|---|
+| `epsilon` | 1.0 | Total privacy budget. Smaller is more private and noisier. |
+| `structure_share` | 0.25 | Share of epsilon spent on split decisions. |
+| `base_precision` | 5 | Geohash length of the fixed starting grid (about 5 by 5 km). |
+| `max_precision` | 7 | Finest geohash length allowed (about 150 by 150 m). |
+| `split_threshold` | 300 | PrivTree's θ: a cell splits when its biased noisy count is above this. |
+| `min_count` | 100 | Released areas below this are merged with a neighbour. |
+| `max_events_per_person` | None | Set it to protect people instead of events. |
+| `seed` | None | Set it for repeatable runs. |
+
+## Results on synthetic data
+
+`experiments/run_demo.py` builds 12 irregular counties over an area the size
+of the Colorado Front Range, and about 180,000 events from 60,000 synthetic
+people who live in towns of different sizes, along a corridor and in the
+countryside. Full numbers are in [docs/results.md](docs/results.md).
+
+What the run shows:
+
+- **Per event, at epsilon = 1:** county totals are off by about 4 events on
+  average (0.04%), and half of the released areas are within 3.9% of their
+  true count. The release has about 1,100 areas with a median size of about
+  1 square km.
+- **Error roughly halves each time epsilon doubles.**
+- **Per person costs more accuracy.** With a cap of 6, half the areas are
+  within 23% at epsilon = 1 and within 6% at epsilon = 4. With a cap of 3,
+  area error never falls below about 18%, because the cap throws away 18% of
+  the events.
+
+![True and released counts on the same areas](docs/figures/truth_vs_release.svg)
+
+![Error against the privacy budget](docs/figures/accuracy_vs_epsilon.svg)
+
+![Detail at three budgets](docs/figures/detail_by_epsilon.svg)
+
+## Limits
+
+- **Noise sampling.** The noise comes from numpy's random generator.
+  Floating-point samplers can leak in ways the math does not cover
+  ([Mironov, 2012](https://www.microsoft.com/en-us/research/wp-content/uploads/2012/10/lsbs.pdf)). For a real
+  release, draw the noise from a vetted library such as
+  [OpenDP](https://opendp.org) and keep the rest of the pipeline.
+- **The count budget is split evenly across levels**, including levels with
+  few cells. A smarter split would improve accuracy.
+- **Edge cells are clipped boxes.** Densities in the figures divide by the
+  whole box, so densities in cells on a county border read slightly low.
+- **Events outside every region are dropped.** Pass regions that cover the
+  whole study area.
+- **Real county borders.** `load_geojson` reads any GeoJSON of polygons, such
+  as Census county boundaries converted to GeoJSON. The demo uses synthetic
+  counties so that it runs without downloads.
+
+## Fixes to the original methods
+
+- **Pruning** (`aggregate.py`) matched hashes by substring rather than by
+  prefix, so a merge could count unrelated hashes. It now matches prefixes.
+- **Top-down** (now `topdown.py`, called by `get_test_data_topdown.py`) let a
+  small cell absorb its large siblings, so in some runs one area held most of
+  the points; in one test, 26,381 of 30,000. Small cells now combine only with
+  small siblings, and a group that is still too small joins the touching area
+  with the fewest points. Top-down also never wrote out cells that were still
+  large at the finest precision; it does now.
