@@ -107,7 +107,8 @@ def touching_matrix(boxes, tol=1e-12):
 def load_geojson(path, id_field, name_field=None):
     """Regions from a GeoJSON FeatureCollection of Polygons or MultiPolygons
     (for example county boundaries from the Census Bureau, converted to
-    GeoJSON)."""
+    GeoJSON). id_field is looked up in each feature's properties, then on the
+    feature itself (some files keep the id there)."""
     import json
     with open(path) as f:
         data = json.load(f)
@@ -122,7 +123,7 @@ def load_geojson(path, id_field, name_field=None):
             continue
         rings = [np.asarray(ring)[:-1] if ring[0] == ring[-1] else np.asarray(ring)
                  for poly in polys for ring in poly]
-        props = feat.get('properties', {})
-        regions.append(Region(props[id_field], rings,
-                              props.get(name_field) if name_field else None))
+        props = feat.get('properties') or {}
+        rid = props[id_field] if id_field in props else feat.get(id_field)
+        regions.append(Region(rid, rings, props.get(name_field) if name_field else None))
     return regions
