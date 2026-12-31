@@ -2,7 +2,8 @@
 
 The counties are irregular polygons with wiggly shared borders that do not
 line up with the geohash grid, which is the hard case for packing cells into
-counties. The events mimic customer locations: a few dense towns of
+counties. The events mimic sensitive point events, such as customer visits or
+service requests: a few dense towns of
 different sizes, a corridor between two of them, and a thin rural
 background. Each person has a home and several events near it, so the
 per-person cap can be tried.

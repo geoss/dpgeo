@@ -2,65 +2,60 @@
 
 **Differentially private adaptive geohashing: release point-event counts by geohash, preserve aggregation to higher level geos (like county or tract), with finer cells where events are dense.**
 
-Geohasphes provide a mechanism to rapidly partition space at a fixed scale.  That is one can rapidly aggregate events to 
-a hash using well understood and widely used algorithms.  However, the real word does not operate at a fixed scale.  Lets 
-imagine we want to create a heatmap od violent crimes using a geohash.  A six digit geohash might contain a dozens of crimes 
-in a dense urban area but in a low density rural are most hashes would have 0, or maybe 1, event (crime) within them.
+Geohashes provide a mechanism to rapidly partition space at a fixed scale. That is, one can rapidly aggregate events to
+a hash using well understood and widely used algorithms. However, the real world does not operate at a fixed scale. Let's
+imagine we want to create a heatmap of violent crimes using a geohash. A six-digit geohash might contain dozens of crimes
+in a dense urban area, but in a low-density rural area most hashes would have 0, or maybe 1, event (crime) within them.
 
-We have developed a **privacy preserving** gehoashing approach that allows one to specify a minimum number of events per
-hash.  Hash sizes are adjusted using one of three mechanisms to ensure that every hash has a minimum number of cases.  
-That is, in our crime example, we can ensure that every reporting unit (geohash) has some minimum number of crimes so 
-that one cannot exactly pinpoint where a given crime occurred.
+This project adjusts the size of each geohash to the number of events in it: small cells where events are dense, large
+cells where they are sparse. A minimum number of events per cell makes it hard to pinpoint where a given crime occurred,
+but it is not a formal guarantee: exact counts can be compared across releases, and the shape of the cells itself
+depends on the data. `dpgeo` makes the release **differentially private**, so it looks almost the same whether or not
+any one event is in the data.
 
-More detailed documentation coming right now we include three methods:
-1.  **Hash Pruning**: a simple approach that drops precison until all hashes meet a user specificed minimum threshold.
-2.  **Hash Filling**: keeps precision fixed and merges adjacent hashes until a minimum threshold is reached.
-3.  **Hash Reverse Percolation**: Start with large hashes and add sub hashes that meet threshold.
+Cells are packed inside irregular regions such as counties or census tracts. One release gives:
 
-*Noise Injection*
-The `dpgeo` package adds differential privacy, described below. The idea is
-that a company holding customer locations could share them with researchers
-in a geographically rich form without exposing any customer. Cells are packed
-inside irregular regions such as counties, so one release gives a county
-total and a breakdown inside each county at the finest resolution the data
-supports, and the breakdown always adds up to the county.
+- a count for every region;
+- inside each region, counts for geohash cells at the finest resolution the data supports;
+- cells that always add up exactly to their region.
 
-**For a guided tour, open [demo.ipynb](demo.ipynb).** It walks through the
-method one step at a time on about 65,000 real UFO sighting reports packed
-into US counties, with outputs saved, so it reads on GitHub without running
-anything.
+dpgeo is for making event-level geographic data available in a differentially private way. The events can be anything
+potentially sensitive that happens at a place: crimes, disease cases, emergency calls, service requests, or the
+activity of a company's customers. A government agency, a health system or a company can publish them, or share them
+with researchers, without exposing any one event.
 
-## Contents
+**For a guided tour, open [demo.ipynb](demo.ipynb).** It walks through the method one step at a time on about 65,000
+real UFO sighting reports packed into US counties, with outputs saved, so it reads on GitHub without running anything.
 
-| Path | What it is |
-|---|---|
-| `demo.ipynb` | Step-by-step walk-through on real data |
-| `dpgeo/` | The differentially private method (numpy, pandas and OpenDP) |
-| `dpgeo/datasets.py` | Downloads the demo's real data: UFO sightings and US counties |
-| `requirements.txt` | `pip install -r requirements.txt` |
-| `experiments/run_demo.py` | Runs the method on synthetic data and makes the figures |
-| `docs/results.md`, `docs/figures/` | Results of that run |
-| `tests/` | Tests (`python3 -m pytest tests`) |
-| `topdown.py`, `aggregate.py`, `get_test_data*.py` | The original, non-private methods |
+## Install
+
+Python 3.11 or later, then, from the repository root:
+
+```bash
+pip install -r requirements.txt   # numpy, pandas, opendp
+python3 -m pytest tests           # optional: run the tests
+```
+
+The demo notebook also runs from the repository root and downloads its data into `data/` on first run.
 
 ## Quick start
 
 ```python
-from dpgeo import Config, release, load_geojson
-from dpgeo import synthetic, datasets
+from dpgeo import Config, release, load_geojson, datasets
 
-counties = synthetic.synthetic_regions()   # or load_geojson('counties.geojson', 'GEOID', 'NAME'),
-                                           # or datasets.us_counties() for real US counties
-events = synthetic.synthetic_people()      # DataFrame with lat, lon (and person, optional),
-                                           # or datasets.ufo_sightings() for real reports
+counties = datasets.us_counties()        # or load_geojson('tracts.geojson', 'GEOID', 'NAME') for your own polygons
+events = datasets.ufo_sightings()        # any DataFrame with lat and lon columns (and person, optional)
 
-result = release(events, counties, Config(epsilon=1.0))
+result = release(events, counties, Config(epsilon=1.0, base_precision=4, max_precision=6,
+                                          split_threshold=100, min_count=25))
 
 result.region_counts()    # one released count per county
 result.areas              # released areas: county, geohash cells, count
 result.nodes_frame()      # every level of every county's tree, for multi-resolution use
 result.privacy_summary()  # what is protected and how the budget was spent
 ```
+
+`dpgeo.synthetic` makes synthetic counties and people instead, which is handy for testing the per-person option.
 
 ## How the private release works
 
@@ -99,10 +94,9 @@ The privacy budget `epsilon` is split in two. A share (`structure_share`,
 25% by default) pays for the split decisions in step 4. The rest pays for
 the counts in step 5, divided evenly across the levels of the tree.
 
-**What the minimum count now means.** In the original methods the minimum
-count was the privacy protection. Here the protection comes from the noise,
-and `min_count` only keeps released areas large enough that their counts are
-reliable. It also sets how fine the map can get: with 180,000 events and a
+**What the minimum count does.** The privacy protection comes from the
+noise. `min_count` only keeps released areas large enough that their counts
+are reliable. It also sets how fine the map can get: with 180,000 events and a
 minimum of 100, there can be at most 1,800 areas.
 
 ## What PrivTree is
@@ -175,7 +169,7 @@ special is needed at the cell level; the cap does the work.
 **Choosing the cap.** A small cap means less noise but drops more events,
 and dropped events push counts down. In the synthetic data, where people have
 three events on average, a cap of 3 drops 18% of events and a cap of 6 drops
-under 1%. The demo compares both. Look at how many events per person your
+under 1%. The synthetic experiment below compares both. Look at how many events per person your
 data has before choosing.
 
 An alternative, not built here, is to count people instead of events: each
@@ -195,6 +189,10 @@ to the number of cells per person, gives the same guarantee.
 | `max_events_per_person` | None | Set it to protect people instead of events. |
 | `noise` | `'opendp'` | Source of noise: `'opendp'` for real releases, `'numpy'` for runs that repeat by seed. |
 | `seed` | None | Seeds the per-person sampling, and the noise when `noise='numpy'`. |
+
+The defaults suit a metropolitan area with a few hundred thousand events. For sparser or national data, start coarser and
+lower the thresholds; the demo notebook uses `base_precision=4`, `max_precision=6`, `split_threshold=100` and
+`min_count=25` for 65,000 reports across the US.
 
 ## Results on synthetic data
 
@@ -241,20 +239,36 @@ What the run shows:
   whole box, so densities in cells on a county border read slightly low.
 - **Events outside every region are dropped.** Pass regions that cover the
   whole study area.
-- **Real county borders.** `load_geojson` reads any GeoJSON of polygons, such
-  as Census county boundaries converted to GeoJSON. The demo uses synthetic
-  counties so that it runs without downloads.
+- **Coordinates set the finest useful detail.** Cells finer than the accuracy
+  of the coordinates add noise without adding information. The UFO reports in
+  the demo are geocoded to towns, for example, so their detail below county
+  level mostly picks out towns.
 
-## Fixes to the original methods
+## Repository contents
 
-- **Pruning** (`aggregate.py`) matched hashes by substring rather than by
-  prefix, so a merge could count unrelated hashes. It now matches prefixes.
-- **Top-down** (now `topdown.py`, called by `get_test_data_topdown.py`) let a
-  small cell absorb its large siblings, so in some runs one area held most of
-  the points; in one test, 26,381 of 30,000. Small cells now combine only with
-  small siblings, and a group that is still too small joins the touching area
-  with the fewest points. Top-down also never wrote out cells that were still
-  large at the finest precision; it does now.
+| Path | What it is |
+|---|---|
+| `demo.ipynb` | Step-by-step walk-through on real data |
+| `dpgeo/` | The differentially private method |
+| `dpgeo/datasets.py` | Downloads the demo's data: UFO sightings and US counties |
+| `experiments/run_demo.py` | The synthetic experiment behind `docs/results.md` and `docs/figures/` |
+| `tests/` | Tests for the private method and the baselines |
+| `topdown.py`, `aggregate.py`, `geohash.py`, `get_test_data*.py`, `plot_areas.ipynb` | Non-private baseline methods |
+| `CHANGELOG.md` | What each commit changed |
+
+## Non-private baselines
+
+The repository also includes three simpler methods that only enforce a minimum number of events per hash, without
+differential privacy. They are useful for comparison:
+
+1. **Hash pruning** (`aggregate.py`): drops precision until all hashes meet a user-specified minimum.
+2. **Hash filling** (`get_test_data_bottomup.py`): keeps precision fixed and merges adjacent hashes until the minimum
+   is reached.
+3. **Top-down** (`topdown.py`, run by `get_test_data_topdown.py`): starts with large hashes and splits those that can
+   hold two areas of the minimum size.
+
+`geohash_polygon.py` turns lists of geohashes into shapes for plotting and needs
+[shapely](https://shapely.readthedocs.io), which the private method does not.
 
 ## License and citation
 
