@@ -1,4 +1,7 @@
-# hash_aggregator_poc
+# dpgeo
+
+**Differentially private adaptive geohashing: release point-event counts by county or tract, with finer cells where events are dense.**
+
 Geohasphes provide a mechanism to rapidly partition space at a fixed scale.  That is one can rapidly aggregate events to 
 a hash using well understood and widely used algorithms.  However, the real word does not operate at a fixed scale.  Lets 
 imagine we want to create a heatmap od violent crimes using a geohash.  A six digit geohash might contain a dozens of crimes 
@@ -252,3 +255,11 @@ What the run shows:
   small siblings, and a group that is still too small joins the touching area
   with the fewest points. Top-down also never wrote out cells that were still
   large at the finest precision; it does now.
+
+## License and citation
+
+The code is released under the [MIT License](LICENSE). Code and data from
+other projects are listed, with their licenses, in
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). To cite this work, use the
+details in [CITATION.cff](CITATION.cff); GitHub also shows them under
+"Cite this repository".

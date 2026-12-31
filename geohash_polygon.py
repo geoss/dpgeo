@@ -1,4 +1,6 @@
-# from https://github.com/Bonsanto/polygon-geohasher
+# Adapted from polygon-geohasher (https://github.com/Bonsanto/polygon-geohasher)
+# Copyright (c) 2017 Alberto Bonsanto, used under the MIT License.
+# See THIRD_PARTY_NOTICES.md for the full license text.
 
 import geohash
 from shapely import geometry
