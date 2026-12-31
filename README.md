@@ -1,6 +1,6 @@
 # dpgeo
 
-**Differentially private adaptive geohashing: release point-event counts by county or tract, with finer cells where events are dense.**
+**Differentially private adaptive geohashing: release point-event counts by geohash, preserve aggregation to higher level geos (like county or tract), with finer cells where events are dense.**
 
 Geohasphes provide a mechanism to rapidly partition space at a fixed scale.  That is one can rapidly aggregate events to 
 a hash using well understood and widely used algorithms.  However, the real word does not operate at a fixed scale.  Lets 
