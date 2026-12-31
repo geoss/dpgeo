@@ -3,7 +3,8 @@ import geohash
 
 def gethashcount(alistofgeohashes):
     values, counts = np.unique(alistofgeohashes, return_counts=True)
-    hashcount = dict(zip(values, counts))
+    # plain str and int keep repr() readable by eval() under numpy 2
+    hashcount = dict(zip(map(str, values), map(int, counts)))
     return hashcount
 
 def getmergedhashsum(ahashstring, dictofhashcounts):

@@ -1,0 +1,19 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite it as below."
+title: "Differentially private adaptive geohashing"
+abstract: >-
+  Releases counts of point events in irregular regions such as counties,
+  with geohash cells that are small where events are dense and large where
+  they are sparse, under differential privacy.
+authors:
+  - family-names: Spielman
+    given-names: Seth
+  - family-names: Folch
+    given-names: David C.
+license: MIT
+repository-code: "https://github.com/geoss/hash_aggregator_poc"
+keywords:
+  - differential privacy
+  - geohash
+  - spatial data
+  - PrivTree
