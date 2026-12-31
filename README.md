@@ -19,8 +19,10 @@ Cells are packed inside irregular regions such as counties or census tracts. One
 - inside each region, counts for geohash cells at the finest resolution the data supports;
 - cells that always add up exactly to their region.
 
-The intended use is a company that holds customer locations and wants to share them with researchers without
-exposing any customer.
+dpgeo is for making event-level geographic data available in a differentially private way. The events can be anything
+potentially sensitive that happens at a place: crimes, disease cases, emergency calls, service requests, or the
+activity of a company's customers. A government agency, a health system or a company can publish them, or share them
+with researchers, without exposing any one event.
 
 **For a guided tour, open [demo.ipynb](demo.ipynb).** It walks through the method one step at a time on about 65,000
 real UFO sighting reports packed into US counties, with outputs saved, so it reads on GitHub without running anything.
