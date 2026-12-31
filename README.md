@@ -8,10 +8,10 @@ imagine we want to create a heatmap of violent crimes using a geohash. A six-dig
 in a dense urban area, but in a low-density rural area most hashes would have 0, or maybe 1, event (crime) within them.
 
 This project adjusts the size of each geohash to the number of events in it: small cells where events are dense, large
-cells where they are sparse. The first version guaranteed a minimum number of events per hash, so that one cannot
-exactly pinpoint where a given crime occurred. A minimum count is not a formal guarantee, though: exact counts can be
-compared across releases, and the shape of the cells itself depends on the data. `dpgeo` makes the release
-**differentially private**, so it looks almost the same whether or not any one event is in the data.
+cells where they are sparse. A minimum number of events per cell makes it hard to pinpoint where a given crime occurred,
+but it is not a formal guarantee: exact counts can be compared across releases, and the shape of the cells itself
+depends on the data. `dpgeo` makes the release **differentially private**, so it looks almost the same whether or not
+any one event is in the data.
 
 Cells are packed inside irregular regions such as counties or census tracts. One release gives:
 
@@ -92,10 +92,9 @@ The privacy budget `epsilon` is split in two. A share (`structure_share`,
 25% by default) pays for the split decisions in step 4. The rest pays for
 the counts in step 5, divided evenly across the levels of the tree.
 
-**What the minimum count now means.** In the original methods the minimum
-count was the privacy protection. Here the protection comes from the noise,
-and `min_count` only keeps released areas large enough that their counts are
-reliable. It also sets how fine the map can get: with 180,000 events and a
+**What the minimum count does.** The privacy protection comes from the
+noise. `min_count` only keeps released areas large enough that their counts
+are reliable. It also sets how fine the map can get: with 180,000 events and a
 minimum of 100, there can be at most 1,800 areas.
 
 ## What PrivTree is
@@ -251,13 +250,14 @@ What the run shows:
 | `dpgeo/` | The differentially private method |
 | `dpgeo/datasets.py` | Downloads the demo's data: UFO sightings and US counties |
 | `experiments/run_demo.py` | The synthetic experiment behind `docs/results.md` and `docs/figures/` |
-| `tests/` | Tests for the private method and the original methods |
-| `topdown.py`, `aggregate.py`, `geohash.py`, `get_test_data*.py`, `plot_areas.ipynb` | The original, non-private methods |
+| `tests/` | Tests for the private method and the baselines |
+| `topdown.py`, `aggregate.py`, `geohash.py`, `get_test_data*.py`, `plot_areas.ipynb` | Non-private baseline methods |
+| `CHANGELOG.md` | What each commit changed |
 
-## The original methods
+## Non-private baselines
 
-The first version of this project, kept as a non-private baseline, has three ways to reach a minimum number of events
-per hash:
+The repository also includes three simpler methods that only enforce a minimum number of events per hash, without
+differential privacy. They are useful for comparison:
 
 1. **Hash pruning** (`aggregate.py`): drops precision until all hashes meet a user-specified minimum.
 2. **Hash filling** (`get_test_data_bottomup.py`): keeps precision fixed and merges adjacent hashes until the minimum
