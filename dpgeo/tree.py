@@ -34,7 +34,7 @@ import pandas as pd
 
 from . import geohash as gh
 from .consistency import least_squares, nonnegative_integers
-from .mechanisms import discrete_laplace, discrete_laplace_variance, laplace
+from .mechanisms import discrete_laplace_variance, make_noise
 from .merge import merge_small_areas
 
 
@@ -48,7 +48,8 @@ class Config:
     min_count: int = 100
     max_events_per_person: Optional[int] = None
     fanout: int = 32          # beta in the PrivTree paper
-    seed: Optional[int] = None
+    noise: str = 'opendp'     # 'opendp' for real releases, 'numpy' to repeat runs by seed
+    seed: Optional[int] = None  # always seeds the per-person sampling; seeds noise only with numpy
 
     @property
     def epsilon_structure(self):
@@ -140,11 +141,16 @@ class Release:
         c = self.config
         unit = (f"person (at most {c.max_events_per_person} events each)"
                 if c.max_events_per_person else "event")
-        return dict(protected_unit=unit, epsilon_total=c.epsilon,
-                    epsilon_structure=c.epsilon_structure,
-                    epsilon_counts=c.epsilon_counts,
-                    epsilon_per_level=c.epsilon_counts / c.n_levels,
-                    levels=c.n_levels)
+        out = dict(protected_unit=unit, noise=c.noise, epsilon_total=c.epsilon,
+                   epsilon_structure=c.epsilon_structure,
+                   epsilon_counts=c.epsilon_counts,
+                   epsilon_per_level=c.epsilon_counts / c.n_levels,
+                   levels=c.n_levels)
+        spent = self.diagnostics.get('opendp_spent')
+        if spent:
+            # epsilon as reported by OpenDP's own accounting
+            out['epsilon_reported_by_opendp'] = round(sum(e for _, e in spent), 12)
+        return out
 
 
 def bound_contributions(points, person_col, cap, rng):
@@ -182,6 +188,7 @@ def release(points, regions, config=None, person_col='person'):
     if config.max_precision < config.base_precision:
         raise ValueError("max_precision must be at least base_precision")
     rng = np.random.default_rng(config.seed)
+    noise = make_noise(config.noise, rng)
 
     pts = points
     if config.max_events_per_person:
@@ -197,6 +204,8 @@ def release(points, regions, config=None, person_col='person'):
     tree = Tree()
     lam, delta = config.privtree_params()
     theta = config.split_threshold
+    if config.noise == 'opendp':
+        noise.record_privtree(lam, config.sensitivity, config.fanout)
     sorted_by_region = {}
     for r, region in enumerate(regions):
         rh = np.sort(hashes[ridx == r])
@@ -227,7 +236,7 @@ def release(points, regions, config=None, person_col='person'):
             if len(h) >= config.max_precision:
                 continue
             biased = max(count - d * delta, theta - delta)
-            if biased + laplace(rng, lam) <= theta:
+            if noise.add_laplace(biased, lam) <= theta:
                 continue
             for c in gh.children(h):
                 box = gh.bbox(c)
@@ -242,11 +251,18 @@ def release(points, regions, config=None, person_col='person'):
     eps_level = config.epsilon_counts / config.n_levels
     var = discrete_laplace_variance(eps_level, config.sensitivity)
     keys = list(tree.nodes)
-    noise = discrete_laplace(rng, eps_level, config.sensitivity, len(keys))
-    for key, z in zip(keys, noise):
-        node = tree.nodes[key]
-        node['noisy'] = node['true'] + int(z)
-        node['var'] = var
+    by_level = {}
+    for key in keys:
+        by_level.setdefault(tree.nodes[key]['level'], []).append(key)
+    for level in range(config.n_levels):
+        lk = by_level.get(level, [])
+        if not lk:
+            continue
+        noisy = noise.add_discrete_laplace([tree.nodes[k]['true'] for k in lk],
+                                           eps_level, config.sensitivity)
+        for k, v in zip(lk, noisy):
+            tree.nodes[k]['noisy'] = int(v)
+            tree.nodes[k]['var'] = var
 
     least_squares(tree)
     nonnegative_integers(tree)
@@ -257,6 +273,7 @@ def release(points, regions, config=None, person_col='person'):
     diagnostics = dict(region_index=ridx, hashes=hashes,
                        sorted_by_region=sorted_by_region,
                        outside_all_regions=int((ridx == -1).sum()),
+                       opendp_spent=noise.spent,
                        events_used=len(pts))
     return Release(config, tree, areas, regions, diagnostics)
 

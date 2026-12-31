@@ -173,8 +173,8 @@ def test_cells_reach_finer_precision_in_dense_areas(rel):
 
 
 def test_seed_makes_release_reproducible(people, regions):
-    a = release(people, regions, Config(epsilon=1.0, seed=7)).areas
-    b = release(people, regions, Config(epsilon=1.0, seed=7)).areas
+    a = release(people, regions, Config(epsilon=1.0, seed=7, noise='numpy')).areas
+    b = release(people, regions, Config(epsilon=1.0, seed=7, noise='numpy')).areas
     pd.testing.assert_frame_equal(a, b)
 
 
@@ -182,7 +182,7 @@ def test_more_epsilon_means_less_error(people, regions):
     def mae(eps):
         errs = []
         for s in range(3):
-            r = release(people, regions, Config(epsilon=eps, seed=s))
+            r = release(people, regions, Config(epsilon=eps, seed=s, noise='numpy'))
             errs.append(np.abs(r.areas['count'].values - true_area_counts(r)).mean())
         return np.mean(errs)
     assert mae(4.0) < mae(1.0) < mae(0.25)
@@ -230,3 +230,31 @@ def test_person_cap_needs_person_column(regions):
 def test_assign_regions_marks_outside_points(regions):
     idx = assign_regions(np.array([0.0, 39.9]), np.array([0.0, -105.0]), regions)
     assert idx[0] == -1 and idx[1] >= 0
+
+
+# ---------- OpenDP ----------
+
+def test_default_noise_is_opendp_and_its_accounting_matches(rel):
+    p = rel.privacy_summary()
+    assert p['noise'] == 'opendp'
+    assert math.isclose(p['epsilon_reported_by_opendp'], p['epsilon_total'], rel_tol=1e-6)
+
+
+def test_opendp_discrete_laplace_has_right_variance():
+    from dpgeo.mechanisms import OpenDPNoise
+    z = OpenDPNoise().add_discrete_laplace([0] * 100000, 0.5, 1)
+    assert z.dtype.kind == 'i'
+    assert abs(z.var() / discrete_laplace_variance(0.5, 1) - 1) < 0.05
+
+
+def test_opendp_and_numpy_give_similar_accuracy(people, regions):
+    errs = {}
+    for kind in ('opendp', 'numpy'):
+        r = release(people, regions, Config(epsilon=1.0, seed=2, noise=kind))
+        errs[kind] = np.median(np.abs(r.areas['count'].values - true_area_counts(r)))
+    assert 0.5 < errs['opendp'] / max(errs['numpy'], 1e-9) < 2
+
+
+def test_unknown_noise_is_rejected(people, regions):
+    with pytest.raises(ValueError):
+        release(people, regions, Config(noise='bogus'))

@@ -1,6 +1,7 @@
 """Demonstrate the private release on synthetic counties and customers.
 
 Writes figures to docs/figures and a results table to docs/results.md.
+Uses numpy noise so that the runs repeat exactly by seed.
 Run from the repo root:  python3 experiments/run_demo.py
 """
 import os
@@ -52,7 +53,7 @@ def main():
     for unit, cap in [('Per event', None)] + [(f'Per person, cap {c}', c) for c in CAPS]:
         for eps in EPSILONS:
             for seed in SEEDS:
-                rel = release(points, regions, Config(epsilon=eps, seed=seed,
+                rel = release(points, regions, Config(epsilon=eps, seed=seed, noise='numpy',
                                                       max_events_per_person=cap))
                 a = rel.areas
                 tc = true_counts(a, lookup)
@@ -96,7 +97,7 @@ def main():
              f"Per-person error includes events dropped by the cap.")
 
     # side-by-side: truth vs release at epsilon = 1
-    rel = release(points, regions, Config(epsilon=1.0, seed=0))
+    rel = release(points, regions, Config(epsilon=1.0, seed=0, noise='numpy'))
     tc = true_counts(rel.areas, lookup)
     viz.density_maps([
         ('True counts (not private)', rel.areas, tc),
@@ -108,7 +109,7 @@ def main():
     # how detail adapts to the budget
     panels = []
     for eps in (0.25, 1.0, 4.0):
-        r = release(points, regions, Config(epsilon=eps, seed=0))
+        r = release(points, regions, Config(epsilon=eps, seed=0, noise='numpy'))
         panels.append((f"epsilon = {eps:g}: {len(r.areas):,} areas", r.areas,
                        r.areas['count'].to_numpy()))
     viz.density_maps(panels, regions, os.path.join(FIG, 'detail_by_epsilon.svg'), width=300,
